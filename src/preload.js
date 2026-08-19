@@ -13,6 +13,14 @@ contextBridge.exposeInMainWorld("desktopPet", {
   openChatWindow: () => ipcRenderer.send("open-chat-window"),
   openQuickChatWindow: () => ipcRenderer.send("open-quick-chat-window"),
   openCompanionSettings: () => ipcRenderer.send("open-companion-settings"),
+  openProductivityWindow: () => ipcRenderer.send("open-productivity-window"),
+  getProductivityState: () => ipcRenderer.invoke("get-productivity-state"),
+  productivityAction: (action, payload) => ipcRenderer.invoke("productivity-action", action, payload),
+  onProductivityStateUpdated: (callback) => {
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on("productivity-state-updated", listener);
+    return () => ipcRenderer.off("productivity-state-updated", listener);
+  },
   onChatStateUpdated: (callback) => {
     const listener = (_event, chatState) => callback(chatState);
     ipcRenderer.on("chat-state-updated", listener);
@@ -28,7 +36,6 @@ contextBridge.exposeInMainWorld("desktopPet", {
     ipcRenderer.on("pet-message", listener);
     return () => ipcRenderer.off("pet-message", listener);
   },
-  recordInteraction: (kind) => ipcRenderer.send("record-interaction", kind),
   showContextMenu: () => ipcRenderer.send("show-context-menu"),
   dragStart: () => ipcRenderer.send("drag-start"),
   dragMove: () => ipcRenderer.invoke("drag-move"),

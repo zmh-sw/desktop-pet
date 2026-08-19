@@ -7,7 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
 
-A cross-platform anime desktop pet for Windows, macOS, and Linux, with character packs, multilingual UI, chat model integration, and optional voice replies. It uses Electron for a transparent always-on-top pet window, and loads each character from a spritesheet plus a small `character.json` action manifest.
+A cross-platform anime desktop pet for Windows, macOS, and Linux, with a Simplified Chinese UI, focus tracking, countdown alarms, character packs, chat model integration, and optional voice replies. It uses Electron for a transparent always-on-top pet window, and loads each character from a spritesheet plus a small `character.json` action manifest.
 
 <p align="center">
   <img src="docs/desktop-pet-demo.gif" alt="Desktop Pet animated preview" width="256" />
@@ -32,7 +32,7 @@ On macOS, if the system says the app cannot be verified, right-click the app and
 
 - Built for small animated desktop companions, not a full chat client
 - Character packs are simple folders with `sprite.png`, `preview.png`, and `character.json`
-- Supports English, Simplified Chinese, Japanese, or following the system language
+- Uses a focused Simplified Chinese interface
 - Optional chat and voice features can be left off for a lightweight pet experience
 
 ## Built-In Characters
@@ -49,7 +49,7 @@ If you only want to download and run the app, see [快速上手指南.md](快速
 ## Features
 
 - Transparent, frameless, always-on-top pet window
-- Interface language: follow system, Simplified Chinese, English, Japanese
+- Simplified Chinese interface
 - Drag to move, with movement animation while dragging
 - Click, double-click, long press, and mouse hover reactions
 - Right-click menu for:
@@ -59,18 +59,19 @@ If you only want to download and run the app, see [快速上手指南.md](快速
   - 75% to 200% size
   - Always on top
   - Reset to bottom right
-  - Interface language
-- Tools:
-  - Current time
-  - 25-minute focus reminder
-  - 30 / 60-minute break reminder
+  - Focus and reminders
+- Focus and reminders:
+  - Forward-counting focus sessions with pause, resume, and finish
+  - Persistent cumulative focus time until explicitly cleared
+  - Custom hours, minutes, and seconds countdown alarm
+  - Pause, resume, cancel, system notification, and pet bubble notification
 - Chat:
   - Minimal quick input window with replies shown in the pet bubble
   - Small floating chat window
   - Separate chat settings window
   - Visual character picker in settings
   - Compatible `/chat/completions` style chat services
-  - Custom persona, speaking style, and optional affection stages
+  - Custom persona and speaking style
   - Automatic pet expression changes based on replies
   - Reply voice via system voice, local GPT-SoVITS inference service, or custom voice API
 - Settings are saved locally
@@ -105,13 +106,13 @@ Local builds are reliable for the current operating system. GitHub Actions build
 
 ## Chat, Persona, And Voice
 
-Change language from `right-click menu > Language` or `Chat Settings > General > Interface Language`. It affects menus, windows, bubbles, and the default chat language.
+The interface and default chat language are fixed to Simplified Chinese.
 
 Right-click the pet and choose `Chat > Quick Input` for a minimal companion-style input box. Replies appear directly in the pet bubble. Choose `Chat > Full Chat` for a floating chat window with history, or `Chat > Chat Settings` to configure the companion.
 
 The settings window opens automatically on first launch. `Persona` controls the character name, personality, speaking style, background, and extra rules. If left empty, the app uses the current character pack's default style.
 
-`Affection` is off by default. When enabled, it only grows slowly with active chat time. Clicks, double-clicks, long presses, expression changes, and app launches do not increase it.
+Right-click the pet and choose `专注与提醒` to open the focus stopwatch and independent countdown alarm. The cumulative focus total stays on this device until it is explicitly cleared.
 
 Chat model fields:
 
@@ -175,7 +176,7 @@ To add a character, create a new folder under `assets/characters/` with the same
 
 ## Local State
 
-The app stores simple local state such as window settings, character settings, persona, chat configuration, affection value, and active chat time.
+The app stores simple local state such as window settings, character settings, persona, chat configuration, cumulative focus time, and countdown state.
 
 These files stay in the app data directory on this device and are not uploaded to the repository or network.
 

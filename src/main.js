@@ -10,7 +10,11 @@ const {
 } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const i18n = require("./i18n");
+const { ProductivityService } = require("./productivity-service");
+const { ProductivityStore } = require("./productivity-store");
+const { formatClock } = require("./productivity-format");
 
 const BASE_SIZE = { width: 192, height: 208 };
 const BUBBLE_HEIGHT = 132;
@@ -18,14 +22,11 @@ const MIN_BUBBLE_WIDTH = 320;
 const DEFAULT_CHARACTER_ID = "default";
 const CHARACTERS_DIR = path.join(__dirname, "..", "assets", "characters");
 const SIZE_PRESETS = [0.75, 1, 1.25, 1.5, 1.75, 2];
-const MINUTE_MS = 60 * 1000;
 const DEFAULT_SETTINGS = {
-  language: "system",
   characterId: DEFAULT_CHARACTER_ID,
   expressionMode: "automatic",
   scale: 1,
   alwaysOnTop: true,
-  restReminderMinutes: 0,
   assistant: {
     baseUrl: "",
     model: "",
@@ -58,40 +59,18 @@ const DEFAULT_SETTINGS = {
     background: "",
     extraRules: "",
   },
-  affection: {
-    enabled: false,
-    label: "好感",
-    minutesPerPoint: 10,
-    activeWindowMinutes: 15,
-    happyThreshold: 50,
-    closeThreshold: 75,
-    lowTone: "保持礼貌但有一点距离感，回复简洁，不要过分亲昵。",
-    mediumTone: "自然友好，带一点熟悉感，可以适度关心对方。",
-    highTone: "更亲近、更信任，语气可以更温柔主动，但不要失去角色边界。",
-  },
-};
-const DEFAULT_PROFILE = {
-  mood: "calm",
-  affection: 10,
-  energy: 80,
-  chatDurationMs: 0,
-  affectionCarryMs: 0,
-  lastChatAt: 0,
-  totalInteractions: 0,
-  lastInteractionAt: 0,
-  lastLaunchDate: "",
 };
 
 let mainWindow;
 let chatWindow;
 let quickChatWindow;
 let companionSettingsWindow;
+let productivityWindow;
 let settings = { ...DEFAULT_SETTINGS };
-let profile = { ...DEFAULT_PROFILE };
 let dragSnapshot = null;
-let restReminderTimer = null;
-let focusTimer = null;
 let chatHistory = [];
+let productivityService;
+let productivityTicker;
 
 function isSafeAssetName(value) {
   return (
@@ -193,10 +172,8 @@ function publicSettings() {
 
 function appState() {
   return {
-    language: settings.language,
-    resolvedLanguage: activeLanguage(),
+    resolvedLanguage: "zh-CN",
     settings: publicSettings(),
-    profile,
     characters: listCharacterPacks().map(({ absoluteSpritePath, ...pack }) => pack),
     activeCharacter: (() => {
       const pack = getCharacterPack();
@@ -209,10 +186,6 @@ function appState() {
 
 function settingsPath() {
   return path.join(app.getPath("userData"), "settings.json");
-}
-
-function profilePath() {
-  return path.join(app.getPath("userData"), "profile.json");
 }
 
 function readSettings() {
@@ -232,23 +205,9 @@ function readSettings() {
   }
 }
 
-function readProfile() {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(profilePath(), "utf8"));
-    profile = normalizeProfile({ ...DEFAULT_PROFILE, ...parsed });
-  } catch {
-    profile = { ...DEFAULT_PROFILE };
-  }
-}
-
 function writeSettings() {
   fs.mkdirSync(app.getPath("userData"), { recursive: true });
   fs.writeFileSync(settingsPath(), JSON.stringify(settingsForStorage(), null, 2));
-}
-
-function writeProfile() {
-  fs.mkdirSync(app.getPath("userData"), { recursive: true });
-  fs.writeFileSync(profilePath(), JSON.stringify(profile, null, 2));
 }
 
 function readStoredApiKey(rawAssistant) {
@@ -281,11 +240,9 @@ function encryptStoredApiKey(section) {
 
 function normalizeSettings(nextSettings) {
   nextSettings = nextSettings || {};
-  const language = i18n.normalizeLanguage(nextSettings.language);
   const assistant = normalizeAssistantSettings(nextSettings?.assistant);
   const tts = normalizeTtsSettings(nextSettings?.tts);
   const persona = normalizePersonaSettings(nextSettings?.persona);
-  const affection = normalizeAffectionSettings(nextSettings?.affection);
   const requestedCharacterId = (
     typeof nextSettings.characterId === "string" && nextSettings.characterId.trim()
       ? nextSettings.characterId.trim()
@@ -295,25 +252,19 @@ function normalizeSettings(nextSettings) {
   const expressionMode = nextSettings.expressionMode === "clickOnly" ? "clickOnly" : "automatic";
   const scale = nearestScale(Number(nextSettings.scale) || 1);
   const alwaysOnTop = nextSettings.alwaysOnTop !== false;
-  const restReminderMinutes = [0, 30, 60].includes(Number(nextSettings.restReminderMinutes))
-    ? Number(nextSettings.restReminderMinutes)
-    : 0;
   return {
-    language,
     characterId,
     expressionMode,
     scale,
     alwaysOnTop,
-    restReminderMinutes,
     assistant,
     tts,
     persona,
-    affection,
   };
 }
 
-function activeLanguage(nextSettings = settings) {
-  return i18n.resolveLanguage(nextSettings.language, app.getLocale());
+function activeLanguage() {
+  return "zh-CN";
 }
 
 function t(key, variables = {}, nextSettings = settings) {
@@ -381,31 +332,6 @@ function normalizePersonaSettings(rawPersona = {}) {
   };
 }
 
-function normalizeAffectionSettings(rawAffection = {}) {
-  const raw = { ...DEFAULT_SETTINGS.affection, ...(rawAffection || {}) };
-  return {
-    enabled: raw.enabled !== false,
-    label: normalizeCompactText(raw.label, 24) || DEFAULT_SETTINGS.affection.label,
-    minutesPerPoint: Math.round(clampNumber(
-      raw.minutesPerPoint,
-      1,
-      240,
-      DEFAULT_SETTINGS.affection.minutesPerPoint,
-    )),
-    activeWindowMinutes: Math.round(clampNumber(
-      raw.activeWindowMinutes,
-      1,
-      120,
-      DEFAULT_SETTINGS.affection.activeWindowMinutes,
-    )),
-    happyThreshold: Math.round(clampNumber(raw.happyThreshold, 1, 100, DEFAULT_SETTINGS.affection.happyThreshold)),
-    closeThreshold: Math.round(clampNumber(raw.closeThreshold, 1, 100, DEFAULT_SETTINGS.affection.closeThreshold)),
-    lowTone: normalizeLongText(raw.lowTone, 800) || DEFAULT_SETTINGS.affection.lowTone,
-    mediumTone: normalizeLongText(raw.mediumTone, 800) || DEFAULT_SETTINGS.affection.mediumTone,
-    highTone: normalizeLongText(raw.highTone, 800) || DEFAULT_SETTINGS.affection.highTone,
-  };
-}
-
 function normalizeBaseUrl(value) {
   if (typeof value !== "string" || !value.trim()) return "";
   try {
@@ -444,25 +370,6 @@ function clampNumber(value, min, max, fallback) {
   return clamp(numeric, min, max);
 }
 
-function normalizeProfile(nextProfile) {
-  const mood = ["calm", "happy", "tired", "annoyed"].includes(nextProfile.mood)
-    ? nextProfile.mood
-    : "calm";
-  const affection = Number(nextProfile.affection);
-  const energy = Number(nextProfile.energy);
-  return {
-    mood,
-    affection: clamp(Number.isFinite(affection) ? affection : DEFAULT_PROFILE.affection, 0, 100),
-    energy: clamp(Number.isFinite(energy) ? energy : DEFAULT_PROFILE.energy, 0, 100),
-    chatDurationMs: Math.max(0, Number(nextProfile.chatDurationMs) || 0),
-    affectionCarryMs: Math.max(0, Number(nextProfile.affectionCarryMs) || 0),
-    lastChatAt: Math.max(0, Number(nextProfile.lastChatAt) || 0),
-    totalInteractions: Math.max(0, Number(nextProfile.totalInteractions) || 0),
-    lastInteractionAt: Math.max(0, Number(nextProfile.lastInteractionAt) || 0),
-    lastLaunchDate: typeof nextProfile.lastLaunchDate === "string" ? nextProfile.lastLaunchDate : "",
-  };
-}
-
 function nearestScale(scale) {
   return SIZE_PRESETS.reduce((best, value) => (
     Math.abs(value - scale) < Math.abs(best - scale) ? value : best
@@ -487,8 +394,6 @@ function applyWindowSize(keepCenter = true) {
 
 function createWindow() {
   readSettings();
-  readProfile();
-  recordLaunch();
   const size = displaySize();
   const primary = screen.getPrimaryDisplay().workArea;
   mainWindow = new BrowserWindow({
@@ -618,6 +523,123 @@ function createCompanionSettingsWindow() {
   });
 }
 
+function createProductivityWindow() {
+  if (productivityWindow && !productivityWindow.isDestroyed()) {
+    productivityWindow.show();
+    productivityWindow.focus();
+    return;
+  }
+
+  const primary = screen.getPrimaryDisplay().workArea;
+  productivityWindow = new BrowserWindow({
+    width: 500,
+    height: 680,
+    minWidth: 460,
+    minHeight: 620,
+    x: Math.max(primary.x + 16, Math.round(primary.x + primary.width - 560)),
+    y: Math.max(primary.y + 16, Math.round(primary.y + primary.height - 740)),
+    title: "专注与提醒",
+    show: false,
+    backgroundColor: "#f5f1ea",
+    alwaysOnTop: settings.alwaysOnTop,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  const documentUrl = pathToFileURL(path.join(__dirname, "productivity.html")).href;
+  productivityWindow.webContents.on("will-navigate", (event, nextUrl) => {
+    if (nextUrl !== documentUrl) event.preventDefault();
+  });
+  productivityWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  productivityWindow.loadURL(documentUrl);
+  productivityWindow.once("ready-to-show", () => productivityWindow.show());
+  productivityWindow.on("closed", () => {
+    productivityWindow = null;
+  });
+}
+
+function productivityPath() {
+  return path.join(app.getPath("userData"), "productivity.json");
+}
+
+function productivitySnapshot() {
+  return productivityService.snapshot();
+}
+
+function sendProductivityState() {
+  if (!productivityWindow || productivityWindow.isDestroyed()) return;
+  productivityWindow.webContents.send("productivity-state-updated", productivitySnapshot());
+}
+
+function initializeProductivity() {
+  productivityService = new ProductivityService(new ProductivityStore(productivityPath()));
+}
+
+function checkAlarmCompletion() {
+  try {
+    const result = productivityService.checkAlarmCompletion();
+    if (!result.completed) return false;
+    sendProductivityState();
+    notify("倒计时结束", "时间到了。", "waving");
+    return true;
+  } catch (error) {
+    console.error("倒计时完成状态保存失败：", error);
+    return false;
+  }
+}
+
+function startProductivityTicker() {
+  clearInterval(productivityTicker);
+  const start = () => {
+    checkAlarmCompletion();
+    productivityTicker = setInterval(() => {
+      checkAlarmCompletion();
+      sendProductivityState();
+    }, 500);
+  };
+  if (mainWindow.webContents.isLoadingMainFrame()) {
+    mainWindow.webContents.once("did-finish-load", start);
+  } else {
+    start();
+  }
+}
+
+function assertProductivitySender(event) {
+  const senderUrl = event.senderFrame?.url || event.sender?.getURL?.() || "";
+  const expectedUrl = pathToFileURL(path.join(__dirname, "productivity.html")).href;
+  const isExpectedWindow = (
+    productivityWindow
+    && !productivityWindow.isDestroyed()
+    && event.sender === productivityWindow.webContents
+    && senderUrl === expectedUrl
+  );
+  if (isExpectedWindow) return;
+  throw new Error("此操作只能从“专注与提醒”窗口发起");
+}
+
+function handleProductivityAction(event, action, payload = {}) {
+  assertProductivitySender(event);
+  if (action === "test-notification") {
+    const systemNotificationSent = notify("通知测试", "桌宠通知工作正常。", "waving");
+    return { ...productivitySnapshot(), systemNotificationSent };
+  }
+
+  const result = productivityService.dispatch(action, payload);
+  sendProductivityState();
+  if (result.effects.focusFinishedMs > 0) {
+    notify(
+      "专注已记录",
+      `本次专注 ${formatClock(result.effects.focusFinishedMs)}，已加入累计时间。`,
+      "waving",
+    );
+  }
+  return result.snapshot;
+}
+
 function maybeShowInitialPersonaSettings() {
   if (settings.persona?.setupDone) return;
   setTimeout(() => {
@@ -642,14 +664,9 @@ function updateSettings(patch) {
       ...(settings.persona || DEFAULT_SETTINGS.persona),
       ...((patch && patch.persona) || {}),
     },
-    affection: {
-      ...(settings.affection || DEFAULT_SETTINGS.affection),
-      ...((patch && patch.affection) || {}),
-    },
   };
   settings = normalizeSettings(nextSettings);
   writeSettings();
-  scheduleRestReminder();
   if (mainWindow) {
     mainWindow.setAlwaysOnTop(settings.alwaysOnTop);
     applyWindowSize();
@@ -669,88 +686,14 @@ function updateSettings(patch) {
     companionSettingsWindow.setTitle(t("window.settingsTitle"));
     companionSettingsWindow.webContents.send("chat-state-updated", chatState());
   }
+  if (productivityWindow && !productivityWindow.isDestroyed()) {
+    productivityWindow.setAlwaysOnTop(settings.alwaysOnTop);
+  }
   setApplicationMenu();
 }
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
-}
-
-function todayKey() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function recordLaunch() {
-  const today = todayKey();
-  const affection = settings.affection || DEFAULT_SETTINGS.affection;
-  if (profile.lastLaunchDate !== today) {
-    profile.energy = clamp(profile.energy + 15, 0, 100);
-    profile.mood = affection.enabled && profile.affection >= affection.happyThreshold ? "happy" : "calm";
-    profile.lastLaunchDate = today;
-    writeProfile();
-  }
-}
-
-function moodText() {
-  return t(`mood.${profile.mood}`) || t("mood.calm");
-}
-
-function updateMoodFromInteraction(kind) {
-  const now = Date.now();
-  const rapid = now - profile.lastInteractionAt < 700;
-  const affection = settings.affection || DEFAULT_SETTINGS.affection;
-  profile.totalInteractions += 1;
-  profile.lastInteractionAt = now;
-
-  if (kind === "doubleClick") {
-    profile.energy = clamp(profile.energy - 4, 0, 100);
-    profile.mood = profile.energy < 20 ? "tired" : "happy";
-  } else if (kind === "chat") {
-    profile.energy = clamp(profile.energy - 1, 0, 100);
-    profile.mood = profile.energy < 20 ? "tired" : "happy";
-  } else if (kind === "longPress") {
-    profile.energy = clamp(profile.energy + 1, 0, 100);
-    profile.mood = profile.energy < 20 ? "tired" : "calm";
-  } else {
-    profile.energy = clamp(profile.energy - (rapid ? 7 : 2), 0, 100);
-    if (rapid) profile.mood = "annoyed";
-    else if (profile.energy < 20) profile.mood = "tired";
-    else if (affection.enabled && profile.affection >= affection.happyThreshold) profile.mood = "happy";
-    else profile.mood = "calm";
-  }
-
-  writeProfile();
-  if (mainWindow) {
-    mainWindow.webContents.send("app-state-updated", appState());
-  }
-}
-
-function recordChatTimeProgress(now = Date.now()) {
-  const affection = settings.affection || DEFAULT_SETTINGS.affection;
-  if (!affection.enabled) {
-    profile.lastChatAt = now;
-    return 0;
-  }
-
-  const previousChatAt = profile.lastChatAt || 0;
-  profile.lastChatAt = now;
-  if (!previousChatAt) return 0;
-
-  const elapsed = Math.max(0, now - previousChatAt);
-  const activeWindowMs = affection.activeWindowMinutes * MINUTE_MS;
-  if (!elapsed || elapsed > activeWindowMs) return 0;
-
-  profile.chatDurationMs = Math.max(0, (profile.chatDurationMs || 0) + elapsed);
-  profile.affectionCarryMs = Math.max(0, (profile.affectionCarryMs || 0) + elapsed);
-
-  const pointMs = affection.minutesPerPoint * MINUTE_MS;
-  const gained = Math.floor(profile.affectionCarryMs / pointMs);
-  if (!gained) return 0;
-
-  const before = profile.affection;
-  profile.affection = clamp(profile.affection + gained, 0, 100);
-  profile.affectionCarryMs %= pointMs;
-  return profile.affection - before;
 }
 
 function sendPetMessage(text, action = "waving", options = {}) {
@@ -760,17 +703,21 @@ function sendPetMessage(text, action = "waving", options = {}) {
 
 function notify(title, body, action) {
   sendPetMessage(body || title, action);
-  if (!Notification.isSupported()) return;
-  new Notification({ title, body, silent: true }).show();
+  if (!Notification.isSupported()) return false;
+  try {
+    new Notification({ title, body, silent: true }).show();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function publicChatConfig() {
   const { apiKey, ...assistant } = settings.assistant || DEFAULT_SETTINGS.assistant;
   const { apiKey: ttsApiKey, ...tts } = settings.tts || DEFAULT_SETTINGS.tts;
   return {
-    language: settings.language,
     characterId: settings.characterId,
-    resolvedLanguage: activeLanguage(),
+    resolvedLanguage: "zh-CN",
     assistant: {
       ...assistant,
       hasApiKey: Boolean(apiKey),
@@ -782,13 +729,6 @@ function publicChatConfig() {
       canPersistApiKey: safeStorage.isEncryptionAvailable(),
     },
     persona: { ...(settings.persona || DEFAULT_SETTINGS.persona) },
-    affection: { ...(settings.affection || DEFAULT_SETTINGS.affection) },
-    profile: {
-      affection: profile.affection,
-      energy: profile.energy,
-      mood: profile.mood,
-      chatDurationMs: profile.chatDurationMs,
-    },
   };
 }
 
@@ -808,31 +748,14 @@ function applyChatConfigPatch(patch = {}) {
   if (ttsPatch.provider && ttsPatch.enabled === undefined) {
     ttsPatch.enabled = ttsPatch.provider !== "none";
   }
-  applyProfileConfigPatch(patch.profile || {});
   const settingsPatch = {
-    ...(patch.language !== undefined ? { language: patch.language } : {}),
     ...(patch.characterId !== undefined ? { characterId: patch.characterId } : {}),
     assistant: assistantPatch,
     tts: ttsPatch,
     persona: { ...(patch.persona || {}), setupDone: true },
-    affection: { ...(patch.affection || {}) },
   };
   updateSettings(settingsPatch);
   return publicChatConfig();
-}
-
-function applyProfileConfigPatch(patch = {}) {
-  let changed = false;
-  if (patch.affection !== undefined) {
-    profile.affection = clampNumber(patch.affection, 0, 100, profile.affection);
-    changed = true;
-  }
-  if (patch.energy !== undefined) {
-    profile.energy = clampNumber(patch.energy, 0, 100, profile.energy);
-    changed = true;
-  }
-  if (changed) writeProfile();
-  return changed;
 }
 
 function settingsFromChatConfigPatch(patch = {}) {
@@ -845,7 +768,6 @@ function settingsFromChatConfigPatch(patch = {}) {
   }
   return normalizeSettings({
     ...settings,
-    ...(patch.language !== undefined ? { language: patch.language } : {}),
     ...(patch.characterId !== undefined ? { characterId: patch.characterId } : {}),
     assistant: {
       ...(settings.assistant || DEFAULT_SETTINGS.assistant),
@@ -859,10 +781,6 @@ function settingsFromChatConfigPatch(patch = {}) {
       ...(settings.persona || DEFAULT_SETTINGS.persona),
       ...(patch.persona || {}),
       setupDone: true,
-    },
-    affection: {
-      ...(settings.affection || DEFAULT_SETTINGS.affection),
-      ...(patch.affection || {}),
     },
   });
 }
@@ -892,8 +810,7 @@ function chatState() {
     clickActionCount: pack.clickActions.length,
   }));
   return {
-    language: settings.language,
-    resolvedLanguage: activeLanguage(),
+    resolvedLanguage: "zh-CN",
     config: publicChatConfig(),
     history: publicChatHistory(),
     characters,
@@ -936,7 +853,6 @@ function activeCharacterStyle() {
 function personaInstruction() {
   const pack = getCharacterPack();
   const persona = settings.persona || DEFAULT_SETTINGS.persona;
-  const affection = settings.affection || DEFAULT_SETTINGS.affection;
   const characterName = persona.name || pack?.name || "Desktop Pet";
   const personaLines = [
     persona.personality ? t("prompt.personality", { text: persona.personality }) : "",
@@ -947,39 +863,8 @@ function personaInstruction() {
   return [
     t("prompt.role", { name: characterName }),
     personaLines.length ? personaLines.join("\n") : t("prompt.characterStyle", { style: activeCharacterStyle() }),
-    affectionInstruction(),
     t("prompt.defaultLanguage"),
     t("prompt.privacy"),
-  ].join("\n");
-}
-
-function affectionInstruction() {
-  const affection = settings.affection || DEFAULT_SETTINGS.affection;
-  if (!affection.enabled) {
-    return t("prompt.affectionOff", { energy: profile.energy, mood: moodText() });
-  }
-
-  const closeThreshold = Math.max(affection.closeThreshold, affection.happyThreshold);
-  let stage = t("prompt.stage.low");
-  let tone = affection.lowTone;
-  if (profile.affection >= closeThreshold) {
-    stage = t("prompt.stage.high");
-    tone = affection.highTone;
-  } else if (profile.affection >= affection.happyThreshold) {
-    stage = t("prompt.stage.medium");
-    tone = affection.mediumTone;
-  }
-
-  return [
-    t("prompt.affectionState", {
-      label: affection.label,
-      value: profile.affection,
-      stage,
-      energy: profile.energy,
-      mood: moodText(),
-    }),
-    t("prompt.affectionTone", { label: affection.label, tone }),
-    t("prompt.affectionPrivacy", { label: affection.label }),
   ].join("\n");
 }
 
@@ -1180,8 +1065,6 @@ async function sendChatMessage(_event, rawText) {
     speak: true,
     bubbleText: bubblePreview(result.reply),
   });
-  if (result.ok) recordChatTimeProgress();
-  updateMoodFromInteraction("chat");
   return {
     ok: result.ok,
     action: result.action,
@@ -1340,34 +1223,7 @@ async function synthesizeSpeech(_event, rawText) {
   return synthesizeSpeechWithSettings(rawText, settings);
 }
 
-function showCurrentTime() {
-  const language = activeLanguage();
-  const time = new Intl.DateTimeFormat(language, {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date());
-  notify(t("app.name"), t("notify.time", { time }), "waving");
-}
-
-function startFocusTimer() {
-  clearTimeout(focusTimer);
-  notify(t("notify.focusStartTitle"), t("notify.focusStartBody"), "review");
-  focusTimer = setTimeout(() => {
-    notify(t("notify.focusEndTitle"), t("notify.focusEndBody"), "waving");
-  }, 25 * 60 * 1000);
-}
-
-function scheduleRestReminder() {
-  clearInterval(restReminderTimer);
-  restReminderTimer = null;
-  if (!settings.restReminderMinutes) return;
-  restReminderTimer = setInterval(() => {
-    notify(t("notify.restTitle"), t("notify.restBody"), "waving");
-  }, settings.restReminderMinutes * 60 * 1000);
-}
-
 function showContextMenu() {
-  const language = activeLanguage();
   const characterItems = listCharacterPacks().map((character) => ({
     label: character.name,
     type: "radio",
@@ -1380,24 +1236,6 @@ function showContextMenu() {
     type: "radio",
     checked: Math.abs(settings.scale - scale) < 0.01,
     click: () => updateSettings({ scale }),
-  }));
-
-  const restReminderItems = [
-    { label: t("menu.off"), value: 0 },
-    { label: t("menu.every30Minutes"), value: 30 },
-    { label: t("menu.every60Minutes"), value: 60 },
-  ].map((item) => ({
-    label: item.label,
-    type: "radio",
-    checked: settings.restReminderMinutes === item.value,
-    click: () => updateSettings({ restReminderMinutes: item.value }),
-  }));
-
-  const languageItems = i18n.LANGUAGE_OPTIONS.map((option) => ({
-    label: i18n.languageLabel(option.value, language),
-    type: "radio",
-    checked: settings.language === option.value,
-    click: () => updateSettings({ language: option.value }),
   }));
 
   const menu = Menu.buildFromTemplate([
@@ -1434,15 +1272,8 @@ function showContextMenu() {
       click: (item) => updateSettings({ alwaysOnTop: item.checked }),
     },
     {
-      label: t("menu.utility"),
-      submenu: [
-        { label: t("menu.showCurrentTime"), click: showCurrentTime },
-        { label: t("menu.startFocus"), click: startFocusTimer },
-        {
-          label: t("menu.restReminder"),
-          submenu: restReminderItems,
-        },
-      ],
+      label: "专注与提醒",
+      click: createProductivityWindow,
     },
     {
       label: t("menu.chat"),
@@ -1451,10 +1282,6 @@ function showContextMenu() {
         { label: t("menu.fullChat"), click: createChatWindow },
         { label: t("menu.chatSettings"), click: createCompanionSettingsWindow },
       ],
-    },
-    {
-      label: t("menu.language"),
-      submenu: languageItems,
     },
     { type: "separator" },
     { label: t("menu.resetPosition"), click: resetPosition },
@@ -1523,6 +1350,7 @@ function setApplicationMenu() {
 
 app.whenReady().then(() => {
   app.setName(t("app.name"));
+  initializeProductivity();
   createWindow();
 
   ipcMain.handle("get-app-state", () => appState());
@@ -1533,11 +1361,16 @@ app.whenReady().then(() => {
   ipcMain.handle("send-chat-message", sendChatMessage);
   ipcMain.handle("clear-chat-history", clearChatHistory);
   ipcMain.handle("synthesize-speech", synthesizeSpeech);
+  ipcMain.handle("get-productivity-state", (event) => {
+    assertProductivitySender(event);
+    return productivitySnapshot();
+  });
+  ipcMain.handle("productivity-action", handleProductivityAction);
   ipcMain.on("set-settings", (_event, patch) => updateSettings(patch));
-  ipcMain.on("record-interaction", (_event, kind) => updateMoodFromInteraction(kind));
   ipcMain.on("open-chat-window", createChatWindow);
   ipcMain.on("open-quick-chat-window", createQuickChatWindow);
   ipcMain.on("open-companion-settings", createCompanionSettingsWindow);
+  ipcMain.on("open-productivity-window", createProductivityWindow);
   ipcMain.on("show-context-menu", showContextMenu);
   ipcMain.on("drag-start", beginDrag);
   ipcMain.handle("drag-move", moveDrag);
@@ -1555,8 +1388,9 @@ app.whenReady().then(() => {
     // Window icons are platform-dependent; failing to set one should not block the pet.
   }
 
-  scheduleRestReminder();
+  startProductivityTicker();
   maybeShowInitialPersonaSettings();
 });
 
 app.on("window-all-closed", () => app.quit());
+app.on("before-quit", () => clearInterval(productivityTicker));

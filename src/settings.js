@@ -1,11 +1,9 @@
 const subtitleEl = document.querySelector("#settings-subtitle");
-const languageEl = document.querySelector("#language");
 const characterStatusEl = document.querySelector("#character-status");
 const characterGridEl = document.querySelector("#character-grid");
 const personaStatusEl = document.querySelector("#persona-status");
 const llmStatusEl = document.querySelector("#llm-status");
 const ttsStatusEl = document.querySelector("#tts-status");
-const affectionStatusEl = document.querySelector("#affection-status");
 const personaNameEl = document.querySelector("#persona-name");
 const personaPersonalityEl = document.querySelector("#persona-personality");
 const personaSpeakingStyleEl = document.querySelector("#persona-speaking-style");
@@ -39,17 +37,6 @@ const ttsTextSplitMethodEl = document.querySelector("#tts-text-split-method");
 const ttsCustomBodyEl = document.querySelector("#tts-custom-body");
 const testTtsButton = document.querySelector("#test-tts");
 const ttsTestStatusEl = document.querySelector("#tts-test-status");
-const affectionEnabledEl = document.querySelector("#affection-enabled");
-const affectionLabelEl = document.querySelector("#affection-label");
-const affectionCurrentEl = document.querySelector("#affection-current");
-const affectionMinutesPerPointEl = document.querySelector("#affection-minutes-per-point");
-const affectionActiveWindowEl = document.querySelector("#affection-active-window");
-const affectionHappyThresholdEl = document.querySelector("#affection-happy-threshold");
-const affectionCloseThresholdEl = document.querySelector("#affection-close-threshold");
-const affectionLowToneEl = document.querySelector("#affection-low-tone");
-const affectionMediumToneEl = document.querySelector("#affection-medium-tone");
-const affectionHighToneEl = document.querySelector("#affection-high-tone");
-const affectionRuleStatusEl = document.querySelector("#affection-rule-status");
 const rateEl = document.querySelector("#tts-rate");
 const pitchEl = document.querySelector("#tts-pitch");
 const rateLabelEl = document.querySelector("#rate-label");
@@ -62,12 +49,6 @@ const clearKeyButton = document.querySelector("#clear-key");
 const backToChatButton = document.querySelector("#back-to-chat");
 
 const DEFAULT_CUSTOM_BODY = "{\"text\":\"{{text}}\"}";
-const ZH_AFFECTION_DEFAULTS = {
-  label: "好感",
-  lowTone: "保持礼貌但有一点距离感，回复简洁，不要过分亲昵。",
-  mediumTone: "自然友好，带一点熟悉感，可以适度关心对方。",
-  highTone: "更亲近、更信任，语气可以更温柔主动，但不要失去角色边界。",
-};
 const LLM_PRESETS = {
   ollama: {
     baseUrl: "http://localhost:11434/v1",
@@ -93,7 +74,6 @@ const LLM_PRESETS = {
 const i18n = window.DesktopPetI18n;
 
 let config = {
-  language: "system",
   resolvedLanguage: "zh-CN",
   characterId: "default",
   assistant: {
@@ -130,23 +110,6 @@ let config = {
     background: "",
     extraRules: "",
   },
-  affection: {
-    enabled: false,
-    label: "好感",
-    minutesPerPoint: 10,
-    activeWindowMinutes: 15,
-    happyThreshold: 50,
-    closeThreshold: 75,
-    lowTone: "保持礼貌但有一点距离感，回复简洁，不要过分亲昵。",
-    mediumTone: "自然友好，带一点熟悉感，可以适度关心对方。",
-    highTone: "更亲近、更信任，语气可以更温柔主动，但不要失去角色边界。",
-  },
-  profile: {
-    affection: 10,
-    energy: 80,
-    mood: "calm",
-    chatDurationMs: 0,
-  },
 };
 let selectedVoiceName = "";
 let activeLanguage = "zh-CN";
@@ -155,18 +118,6 @@ let selectedCharacterId = "default";
 
 function text(key, variables = {}) {
   return i18n.t(key, variables, activeLanguage);
-}
-
-function refreshLanguageOptions(selectedValue = "system") {
-  languageEl.textContent = "";
-  for (const option of i18n.LANGUAGE_OPTIONS) {
-    const item = document.createElement("option");
-    item.value = option.value;
-    item.textContent = i18n.languageLabel(option.value, activeLanguage);
-    languageEl.append(item);
-  }
-  languageEl.value = selectedValue;
-  if (languageEl.value !== selectedValue) languageEl.value = "system";
 }
 
 function applyStaticTranslations() {
@@ -192,7 +143,6 @@ function applyStaticTranslations() {
   ttsProviderEl.querySelector("option[value='custom']").textContent = text("settings.tts.providerCustom");
   ttsReferenceAudioEl.placeholder = text("settings.tts.referenceAudioPlaceholder");
   ttsPromptTextEl.placeholder = text("settings.tts.promptTextPlaceholder");
-  affectionLabelEl.placeholder = text("settings.affection.defaultLabel");
   testLlmButton.textContent = text("settings.llm.test");
   llmTestStatusEl.textContent = text("settings.llm.testHint");
   testTtsButton.textContent = text("settings.tts.test");
@@ -201,11 +151,6 @@ function applyStaticTranslations() {
   saveSettingsButton.textContent = text("settings.save");
   saveStatusEl.textContent = text("settings.saveLocal");
   updateRangeLabels();
-}
-
-function localizedDefaultValue(value, zhDefault, translationKey) {
-  if (!value || value === zhDefault) return text(translationKey);
-  return value;
 }
 
 function getVoices() {
@@ -336,11 +281,8 @@ function renderConfig() {
   const assistant = config.assistant || {};
   const tts = config.tts || {};
   const persona = config.persona || {};
-  const affection = config.affection || {};
-  const profile = config.profile || {};
-  activeLanguage = config.resolvedLanguage || i18n.resolveLanguage(config.language, "zh-CN");
+  activeLanguage = "zh-CN";
   selectedCharacterId = config.characterId || selectedCharacterId || "default";
-  refreshLanguageOptions(config.language || "system");
   applyStaticTranslations();
   renderCharacterCards();
 
@@ -372,33 +314,6 @@ function renderConfig() {
   rateEl.value = String(tts.rate || 1);
   pitchEl.value = String(tts.pitch || 1);
 
-  affectionEnabledEl.checked = affection.enabled !== false;
-  affectionLabelEl.value = localizedDefaultValue(
-    affection.label,
-    ZH_AFFECTION_DEFAULTS.label,
-    "settings.affection.defaultLabel",
-  );
-  affectionCurrentEl.value = String(profile.affection ?? 10);
-  affectionMinutesPerPointEl.value = String(affection.minutesPerPoint || 10);
-  affectionActiveWindowEl.value = String(affection.activeWindowMinutes || 15);
-  affectionHappyThresholdEl.value = String(affection.happyThreshold || 50);
-  affectionCloseThresholdEl.value = String(affection.closeThreshold || 75);
-  affectionLowToneEl.value = localizedDefaultValue(
-    affection.lowTone,
-    ZH_AFFECTION_DEFAULTS.lowTone,
-    "settings.affection.lowToneDefault",
-  );
-  affectionMediumToneEl.value = localizedDefaultValue(
-    affection.mediumTone,
-    ZH_AFFECTION_DEFAULTS.mediumTone,
-    "settings.affection.mediumToneDefault",
-  );
-  affectionHighToneEl.value = localizedDefaultValue(
-    affection.highTone,
-    ZH_AFFECTION_DEFAULTS.highTone,
-    "settings.affection.highToneDefault",
-  );
-
   updateRangeLabels();
   updateProviderVisibility();
 
@@ -413,15 +328,6 @@ function renderConfig() {
   const llmReady = Boolean(assistant.baseUrl && assistant.model);
   llmStatusEl.textContent = llmReady ? text("settings.llm.configured") : text("settings.llm.notConfigured");
   ttsStatusEl.textContent = tts.enabled ? text("settings.tts.on") : text("settings.tts.off");
-  affectionStatusEl.textContent = affection.enabled === false ? text("settings.affection.disabled") : text("settings.affection.enabled");
-  const chatMinutes = Math.floor(Number(profile.chatDurationMs || 0) / 60000);
-  affectionRuleStatusEl.textContent = affection.enabled === false
-    ? text("settings.affection.disabledRule")
-    : text("settings.affection.enabledRule", {
-      label: affection.label || text("settings.affection.defaultLabel"),
-      value: profile.affection ?? 0,
-      minutes: chatMinutes,
-    });
   keyStatusEl.textContent = assistant.hasApiKey
     ? text("settings.key.chatSaved")
     : text("settings.key.chatEmpty");
@@ -477,23 +383,7 @@ function readConfigForm(includeEmptyKey = false) {
     background: personaBackgroundEl.value.trim(),
     extraRules: personaExtraRulesEl.value.trim(),
   };
-  const affection = {
-    enabled: affectionEnabledEl.checked,
-    label: affectionLabelEl.value.trim() || text("settings.affection.defaultLabel"),
-    minutesPerPoint: Number(affectionMinutesPerPointEl.value || 10),
-    activeWindowMinutes: Number(affectionActiveWindowEl.value || 15),
-    happyThreshold: Number(affectionHappyThresholdEl.value || 50),
-    closeThreshold: Number(affectionCloseThresholdEl.value || 75),
-    lowTone: affectionLowToneEl.value.trim(),
-    mediumTone: affectionMediumToneEl.value.trim(),
-    highTone: affectionHighToneEl.value.trim(),
-  };
-
-  const profile = {
-    affection: Number(affectionCurrentEl.value || 0),
-  };
-
-  return { language: languageEl.value, characterId: selectedCharacterId, assistant, tts, persona, affection, profile };
+  return { characterId: selectedCharacterId, assistant, tts, persona };
 }
 
 async function saveConfig(includeEmptyKey = false) {
@@ -559,8 +449,7 @@ async function testTts() {
 
 function applyChatState(state = {}) {
   config = state.config || config;
-  config.language = state.language || config.language || "system";
-  config.resolvedLanguage = state.resolvedLanguage || config.resolvedLanguage || "zh-CN";
+  config.resolvedLanguage = "zh-CN";
   characters = Array.isArray(state.characters) ? state.characters : characters;
   selectedCharacterId = config.characterId || state.character?.id || selectedCharacterId;
   renderConfig();
@@ -591,17 +480,6 @@ backToChatButton.addEventListener("click", () => {
 rateEl.addEventListener("input", updateRangeLabels);
 pitchEl.addEventListener("input", updateRangeLabels);
 ttsProviderEl.addEventListener("change", updateProviderVisibility);
-languageEl.addEventListener("change", () => {
-  config.language = languageEl.value;
-  config.resolvedLanguage = i18n.resolveLanguage(languageEl.value, config.resolvedLanguage || "zh-CN");
-  renderConfig();
-});
-affectionEnabledEl.addEventListener("change", () => {
-  affectionStatusEl.textContent = affectionEnabledEl.checked
-    ? text("settings.affection.enabled")
-    : text("settings.affection.disabled");
-});
-
 if ("speechSynthesis" in window) {
   window.speechSynthesis.addEventListener("voiceschanged", () => {
     updateVoiceOptions(voiceNameEl.value || selectedVoiceName);

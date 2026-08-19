@@ -1,7 +1,7 @@
 {
   "name": "desktop-pet",
   "version": "0.1.0",
-  "description": "A cross-platform anime desktop pet with character packs, chat, TTS, and multilingual UI.",
+  "description": "A Simplified Chinese desktop pet with focus tracking, countdown alarms, chat, and TTS.",
   "author": "Desktop Pet Contributors",
   "license": "MIT",
   "homepage": "https://github.com/TonyNa-code/desktop-pet#readme",
@@ -17,7 +17,8 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
-    "check": "node --check src/main.js && node --check src/i18n.js && node --check src/preload.js && node --check src/renderer.js && node --check src/chat.js && node --check src/quick-chat.js && node --check src/settings.js && node scripts/validate-assets.js && node scripts/privacy-check.js",
+    "test": "node --test",
+    "check": "node --check src/main.js && node --check src/i18n.js && node --check src/preload.js && node --check src/renderer.js && node --check src/chat.js && node --check src/quick-chat.js && node --check src/settings.js && node --check src/productivity-state.js && node --check src/productivity-store.js && node --check src/productivity-service.js && node --check src/productivity-format.js && node --check src/productivity.js && npm test && node scripts/validate-assets.js && node scripts/privacy-check.js",
     "privacy:check": "node scripts/privacy-check.js",
     "validate:assets": "node scripts/validate-assets.js",
     "build": "electron-builder"
@@ -29,7 +30,9 @@
     "ai-companion",
     "tts",
     "gptsovits",
-    "multilingual",
+    "simplified-chinese",
+    "focus-timer",
+    "countdown-alarm",
     "cross-platform",
     "pet",
     "spritesheet"
