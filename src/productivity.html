@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>专注与提醒</title>
+    <link rel="stylesheet" href="productivity.css" />
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="page-header">
+        <p class="eyebrow">桌宠小工具</p>
+        <h1>专注与提醒</h1>
+        <p class="subtitle">专心做事，也别错过重要的时间。</p>
+      </header>
+
+      <section class="tool-card focus-card" aria-labelledby="focus-title">
+        <div class="card-heading">
+          <div>
+            <p class="card-kicker">正计时</p>
+            <h2 id="focus-title">专注计时</h2>
+          </div>
+          <span id="focus-badge" class="status-badge">未开始</span>
+        </div>
+
+        <p id="focus-clock" class="timer-display" aria-live="off">00:00:00</p>
+        <p id="focus-status" class="status-copy" aria-live="polite">准备好后开始，本次时间会在结束时加入累计。</p>
+
+        <div class="button-row" aria-label="专注计时操作">
+          <button id="focus-start" class="button button-primary" type="button">开始专注</button>
+          <button id="focus-pause" class="button button-secondary" type="button" hidden>暂停</button>
+          <button id="focus-resume" class="button button-primary" type="button" hidden>继续</button>
+          <button id="focus-finish" class="button button-danger-text" type="button" hidden>结束并记录</button>
+        </div>
+
+        <div class="total-panel">
+          <div>
+            <p class="total-label">累计专注</p>
+            <p id="focus-total" class="total-value">0 分钟</p>
+            <p id="focus-total-clock" class="total-detail">00:00:00</p>
+          </div>
+          <button id="focus-clear" class="text-button" type="button">清空累计</button>
+        </div>
+      </section>
+
+      <section class="tool-card alarm-card" aria-labelledby="alarm-title">
+        <div class="card-heading">
+          <div>
+            <p class="card-kicker">倒计时</p>
+            <h2 id="alarm-title">倒计时闹钟</h2>
+          </div>
+          <span id="alarm-badge" class="status-badge">未开始</span>
+        </div>
+
+        <div id="alarm-inputs" class="duration-inputs" aria-label="倒计时时长">
+          <label>
+            <input id="alarm-hours" type="number" min="0" max="999" step="1" inputmode="numeric" value="0" />
+            <span>小时</span>
+          </label>
+          <span class="input-divider" aria-hidden="true">:</span>
+          <label>
+            <input id="alarm-minutes" type="number" min="0" max="59" step="1" inputmode="numeric" value="0" />
+            <span>分钟</span>
+          </label>
+          <span class="input-divider" aria-hidden="true">:</span>
+          <label>
+            <input id="alarm-seconds" type="number" min="0" max="59" step="1" inputmode="numeric" value="0" />
+            <span>秒</span>
+          </label>
+        </div>
+
+        <p id="alarm-clock" class="timer-display alarm-display" aria-live="off">00:00:00</p>
+        <p id="alarm-status" class="status-copy" aria-live="polite">设置时长，结束时会发送系统通知并提醒桌宠。</p>
+
+        <div class="button-row" aria-label="倒计时闹钟操作">
+          <button id="alarm-start" class="button button-primary" type="button">开始倒计时</button>
+          <button id="alarm-pause" class="button button-secondary" type="button" hidden>暂停</button>
+          <button id="alarm-resume" class="button button-primary" type="button" hidden>继续</button>
+          <button id="alarm-cancel" class="button button-danger-text" type="button" hidden>取消</button>
+        </div>
+      </section>
+
+      <footer class="page-footer">
+        <span id="feedback" class="feedback" role="status" aria-live="polite"></span>
+        <button id="test-notification" class="text-button neutral" type="button">测试系统通知</button>
+      </footer>
+    </main>
+
+    <script src="productivity-format.js"></script>
+    <script src="productivity.js"></script>
+  </body>
+</html>

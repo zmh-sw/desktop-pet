@@ -18,17 +18,6 @@
 
       <section class="panel">
         <div class="section-title">
-          <h2 data-i18n="settings.general.title">通用</h2>
-        </div>
-        <label>
-          <span data-i18n="language.current">界面语言</span>
-          <select id="language"></select>
-        </label>
-        <p class="hint" data-i18n="language.hint">会影响菜单、窗口、提示气泡和默认对话语言。</p>
-      </section>
-
-      <section class="panel">
-        <div class="section-title">
           <h2 data-i18n="settings.character.title">角色</h2>
           <span id="character-status">当前角色</span>
         </div>
@@ -199,62 +188,6 @@
           <button id="test-tts" type="button">测试语音</button>
           <span id="tts-test-status" class="hint">GPT-SoVITS 本地服务需要先在你的电脑上启动。</span>
         </div>
-      </section>
-
-      <section class="panel">
-        <div class="section-title">
-          <h2 data-i18n="settings.affection.title">好感度</h2>
-          <span id="affection-status">关闭</span>
-        </div>
-        <label class="check-row">
-          <input id="affection-enabled" type="checkbox" />
-          <span data-i18n="settings.affection.enable">启用好感度</span>
-        </label>
-        <p class="hint" data-i18n="settings.affection.hint">默认关闭。开启后，好感度只会随着有效聊天时长缓慢增长。点击、双击、长按、换表情、打开应用都不会增加，也没有每日增长规则。</p>
-        <div class="split-row">
-          <label>
-            <span data-i18n="settings.affection.label">数值名称</span>
-            <input id="affection-label" type="text" placeholder="好感" spellcheck="false" />
-          </label>
-          <label>
-            <span data-i18n="settings.affection.current">当前数值</span>
-            <input id="affection-current" type="number" min="0" max="100" step="1" />
-          </label>
-        </div>
-        <div class="split-row">
-          <label>
-            <span data-i18n="settings.affection.minutesPerPoint">每几分钟 +1</span>
-            <input id="affection-minutes-per-point" type="number" min="1" max="240" step="1" />
-          </label>
-          <label>
-            <span data-i18n="settings.affection.activeWindow">连续聊天间隔</span>
-            <input id="affection-active-window" type="number" min="1" max="120" step="1" />
-          </label>
-        </div>
-        <p class="hint" data-i18n="settings.affection.ruleHint">如果两次发送消息的间隔不超过“连续聊天间隔”，中间这段时间会计入有效聊天时长；间隔更久就从新一段聊天开始算。</p>
-        <div class="split-row">
-          <label>
-            <span data-i18n="settings.affection.mediumThreshold">中阶段阈值</span>
-            <input id="affection-happy-threshold" type="number" min="1" max="100" step="1" />
-          </label>
-          <label>
-            <span data-i18n="settings.affection.highThreshold">高阶段阈值</span>
-            <input id="affection-close-threshold" type="number" min="1" max="100" step="1" />
-          </label>
-        </div>
-        <label>
-          <span data-i18n="settings.affection.lowTone">低阶段说话方式</span>
-          <textarea id="affection-low-tone" rows="3" spellcheck="false"></textarea>
-        </label>
-        <label>
-          <span data-i18n="settings.affection.mediumTone">中阶段说话方式</span>
-          <textarea id="affection-medium-tone" rows="3" spellcheck="false"></textarea>
-        </label>
-        <label>
-          <span data-i18n="settings.affection.highTone">高阶段说话方式</span>
-          <textarea id="affection-high-tone" rows="3" spellcheck="false"></textarea>
-        </label>
-        <p id="affection-rule-status" class="hint"></p>
       </section>
 
       <footer class="settings-footer">

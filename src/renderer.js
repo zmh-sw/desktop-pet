@@ -2,6 +2,7 @@ const canvas = document.querySelector("#pet");
 const speechBubble = document.querySelector("#speech-bubble");
 const ctx = canvas.getContext("2d", { alpha: true });
 const i18n = window.DesktopPetI18n;
+const UI_LANGUAGE = "zh-CN";
 const SINGLE_CLICK_DELAY = 280;
 const CLICK_ONLY_COOLDOWN = 220;
 
@@ -37,8 +38,6 @@ const FALLBACK_CHARACTER = {
 };
 
 let settings = {
-  language: "system",
-  resolvedLanguage: "zh-CN",
   expressionMode: "automatic",
   scale: 1,
   alwaysOnTop: true,
@@ -61,10 +60,8 @@ let ignoreSingleClicksUntil = 0;
 let hoverReadyAt = 0;
 let bubbleTimer;
 let didShowStartupGreeting = false;
-let activeLanguage = "zh-CN";
-
 function text(key, variables = {}) {
-  return i18n.t(key, variables, activeLanguage);
+  return i18n.t(key, variables, UI_LANGUAGE);
 }
 
 function draw() {
@@ -192,8 +189,6 @@ function applyAppState(nextAppState = {}) {
   const modeChanged = nextAppState.settings?.expressionMode !== settings.expressionMode;
   character = nextCharacter;
   settings = {
-    language: nextAppState.settings?.language || nextAppState.language || "system",
-    resolvedLanguage: nextAppState.resolvedLanguage || nextAppState.settings?.resolvedLanguage || "zh-CN",
     characterId: nextAppState.settings?.characterId || character.id,
     expressionMode: nextAppState.settings?.expressionMode === "clickOnly" ? "clickOnly" : "automatic",
     scale: Number(nextAppState.settings?.scale) || 1,
@@ -210,8 +205,7 @@ function applyAppState(nextAppState = {}) {
       pitch: Number(nextAppState.settings?.tts?.pitch) || 1,
     },
   };
-  activeLanguage = settings.resolvedLanguage;
-  document.documentElement.lang = activeLanguage;
+  document.documentElement.lang = UI_LANGUAGE;
   applyPetLayout();
 
   if (characterChanged || !spriteImage) {
@@ -238,7 +232,6 @@ function resetAfterSettingsChange() {
 }
 
 function handleClick() {
-  window.desktopPet.recordInteraction("click");
   if (settings.expressionMode === "clickOnly") {
     const [nextState, nextFrame] = nextStaticExpression();
     setStaticExpression(nextState, nextFrame);
@@ -252,13 +245,11 @@ function handleDoubleClick() {
   window.clearTimeout(clickTimer);
   ignoreSingleClicksUntil = performance.now() + 360;
   if (settings.expressionMode === "clickOnly") return;
-  window.desktopPet.recordInteraction("doubleClick");
   playTemporary("jumping", 1200);
 }
 
 function handleLongPress() {
   window.clearTimeout(clickTimer);
-  window.desktopPet.recordInteraction("longPress");
   if (settings.expressionMode === "clickOnly") {
     setStaticExpression("review", 1);
   } else {
@@ -358,7 +349,7 @@ function chooseTtsVoice() {
     const exact = voices.find((voice) => voice.name === settings.tts.voiceName);
     if (exact) return exact;
   }
-  const languagePrefix = activeLanguage.split("-")[0];
+  const languagePrefix = UI_LANGUAGE.split("-")[0];
   return voices.find((voice) => voice.lang && voice.lang.toLowerCase().startsWith(languagePrefix))
     || voices.find((voice) => /^zh/i.test(voice.lang))
     || voices.find((voice) => /^ja|^en/i.test(voice.lang))
